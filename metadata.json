@@ -1,0 +1,5 @@
+{
+  "name": "Bakery Management System",
+  "description": "A comprehensive system for bakeries to manage inventory, sales, deliveries, and spoilage with role-based access for admins and cashiers.",
+  "requestFramePermissions": []
+}

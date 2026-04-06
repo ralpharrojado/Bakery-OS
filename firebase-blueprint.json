@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the system, either an admin or a cashier.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The Firebase Auth UID." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "role": { "type": "string", "enum": ["admin", "cashier"], "description": "The user's role in the system." }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "InventoryItem": {
+      "title": "Inventory Item",
+      "description": "An item in the bakery inventory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "unitType": { "type": "string", "enum": ["whole", "tray", "unit", "piece"], "description": "How the item is delivered (e.g., a whole pie or a tray of pudding)." },
+        "unitsPerBulk": { "type": "integer", "description": "Number of sellable units per bulk unit (e.g., 8 slices per pie, 1 piece per burger)." },
+        "totalStock": { "type": "integer", "description": "Current stock in sellable units." },
+        "pricePerUnit": { "type": "number", "description": "Price for one sellable unit." },
+        "sellUnitName": { "type": "string", "description": "The name of the sellable unit (e.g., 'Slice', 'Piece')." },
+        "lastRestocked": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "unitType", "unitsPerBulk", "totalStock", "pricePerUnit", "sellUnitName"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A record of a sale, delivery, or spoilage event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["sale", "delivery", "spoilage"] },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "itemId": { "type": "string" },
+              "itemName": { "type": "string" },
+              "quantity": { "type": "integer" },
+              "unitName": { "type": "string" },
+              "price": { "type": "number" }
+            }
+          }
+        },
+        "totalAmount": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "userId": { "type": "string" },
+        "reason": { "type": "string", "description": "Reason for spoilage (optional, only for spoilage type)." }
+      },
+      "required": ["id", "type", "items", "totalAmount", "timestamp", "userId"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A record of a personal or business expense.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "amount": { "type": "number", "description": "The amount of the expense." },
+        "reason": { "type": "string", "description": "The reason for the expense." },
+        "type": { "type": "string", "enum": ["Personal", "Business"], "description": "The type of expense." },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "userId": { "type": "string", "description": "The UID of the user who recorded the expense." }
+      },
+      "required": ["amount", "reason", "type", "timestamp", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles and roles."
+    },
+    "/inventory/{itemId}": {
+      "schema": "InventoryItem",
+      "description": "Current stock levels."
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "History of all inventory movements."
+    },
+    "/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Records of all expenses."
+    }
+  }
+}

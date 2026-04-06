@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - role: string (required, enum: ["admin", "cashier"])
+    //
+    // Collection: inventory
+    // Document ID: {itemId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - unitType: string (required, enum: ["whole", "tray", "unit", "piece"])
+    //   - unitsPerBulk: number (required)
+    //   - totalStock: number (required)
+    //   - pricePerUnit: number (required)
+    //   - sellUnitName: string (required)
+    //   - lastRestocked: timestamp (optional)
+    //
+    // Collection: transactions
+    // Document ID: {transactionId}
+    // Fields:
+    //   - id: string (required)
+    //   - type: string (required, enum: ["sale", "delivery", "spoilage"])
+    //   - items: list (required)
+    //   - totalAmount: number (required)
+    //   - timestamp: timestamp (required)
+    //   - userId: string (required)
+    //   - reason: string (optional)
+    //
+    // Collection: expenses
+    // Document ID: {expenseId}
+    // Fields:
+    //   - amount: number (required)
+    //   - reason: string (required)
+    //   - type: string (required, enum: ["Personal", "Business"])
+    //   - timestamp: timestamp (required)
+    //   - userId: string (required)
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "joseralpharrojado789@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isCashier() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'cashier';
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['admin', 'cashier'];
+    }
+
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll(['name', 'unitType', 'unitsPerBulk', 'totalStock', 'pricePerUnit', 'sellUnitName']) &&
+             data.name is string &&
+             data.unitType in ['whole', 'tray', 'unit', 'piece'] &&
+             data.unitsPerBulk is number &&
+             data.totalStock is number &&
+             data.pricePerUnit is number &&
+             data.sellUnitName is string &&
+             (!('lastRestocked' in data) || data.lastRestocked is timestamp);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['type', 'items', 'totalAmount', 'timestamp', 'userId']) &&
+             data.type in ['sale', 'delivery', 'spoilage'] &&
+             data.items is list &&
+             data.totalAmount is number &&
+             data.timestamp is timestamp &&
+             data.userId is string &&
+             (!('reason' in data) || data.reason is string);
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['amount', 'reason', 'type', 'timestamp', 'userId']) &&
+             data.amount is number &&
+             data.reason is string &&
+             data.reason.size() > 0 &&
+             data.type in ['Personal', 'Business'] &&
+             data.timestamp is timestamp &&
+             data.userId is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(uid) && isValidUser(request.resource.data) && (request.resource.data.role == 'cashier' || isAdmin());
+      allow update: if isAuthenticated() && isOwner(uid) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /inventory/{itemId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+      // Allow cashiers to update stock levels during sales
+      allow update: if isCashier() && isValidInventoryItem(request.resource.data) &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalStock']);
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidTransaction(request.resource.data) && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /expenses/{expenseId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidExpense(request.resource.data) && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+  }
+}
